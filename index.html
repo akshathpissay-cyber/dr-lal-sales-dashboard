@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dr Lal sales dashboard, 2027</title>
+<style>
+/* Tokens: 4px spacing, nested radius (outer 12, inner 6), one accent, two weights (400, 600). */
+:root{
+  --bg:#f5f4f0; --panel:#ffffff; --sunk:#f0efea;
+  --ink:#1b1d21; --muted:#5d636d; --faint:#858b95; --line:#e3e1db;
+  --accent:#0f4087; --on-accent:#ffffff; --band:#d4dfef;
+  --ok:#1f6b47; --bad:#a3221a; --watch:#8f6400;
+  --mustard:#f6c64a; --helix:#c12b21;
+  --r-outer:12px; --r-inner:6px;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme='light']){
+    --bg:#14161a; --panel:#1c1f24; --sunk:#171a1f;
+    --ink:#eceef2; --muted:#a3aab4; --faint:#7f8691; --line:#2a2e35;
+    --accent:#7fa6e0; --on-accent:#13151a; --band:#2c3b57;
+    --ok:#7bd1a4; --bad:#f08a80; --watch:#f6c64a;
+    --helix:#e0584d;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;font-weight:400}
+body{min-height:100svh}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-inner)}
+h1,h2,h3{margin:0;font-weight:600}
+h1{font-size:28px;line-height:1.2}
+h2{font-size:16px;margin-bottom:12px}
+h3{font-size:15px;margin-bottom:4px}
+p{margin:0;max-width:64ch}
+.muted{color:var(--muted)}
+.faint{color:var(--faint)}
+.small{font-size:14px}
+.num{font-variant-numeric:tabular-nums}
+.bad{color:var(--bad);font-weight:600}
+.ok{color:var(--ok);font-weight:600}
+.watch{color:var(--watch);font-weight:600}
+
+/* Shell: sidebar and main */
+.shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100svh}
+.side{background:var(--panel);border-inline-end:1px solid var(--line);padding:24px 16px;position:sticky;top:0;align-self:start;height:100svh}
+.brand{padding:0 8px 20px}
+.brand::before{content:'';display:block;width:32px;height:6px;border-radius:3px;background:var(--helix);margin-bottom:12px}
+.brand b{display:block;font-size:16px;font-weight:600}
+.brand span{color:var(--muted);font-size:14px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{background:transparent;border:0;border-radius:var(--r-inner);padding:8px 10px;text-align:start;color:var(--muted);font-size:15px}
+.nav button:hover{background:var(--sunk);color:var(--ink)}
+.nav button[aria-selected='true']{background:var(--sunk);color:var(--ink);font-weight:600;box-shadow:inset 2px 0 0 var(--accent)}
+.side-foot{position:absolute;bottom:24px;inset-inline:16px;color:var(--faint);font-size:13px;padding:0 8px}
+main{padding:24px clamp(16px,3vw,40px) 40px;min-width:0;max-width:1280px;width:100%}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;align-items:flex-end;margin-bottom:24px}
+.sub{color:var(--muted);margin-top:4px}
+.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-inner);padding:8px 10px}
+.btn{background:var(--panel);color:var(--accent);border:1px solid var(--line);border-radius:var(--r-inner);padding:8px 12px;font-size:15px}
+.btn:hover{border-color:var(--accent)}
+
+.view{display:none}
+.view.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+@media (max-width:1180px){.c3{grid-column:span 6}}
+@media (max-width:980px){.c4,.c5,.c6,.c7,.c8{grid-column:span 12}}
+.panel{background:var(--panel);border-radius:var(--r-outer);padding:20px}
+.stack{display:grid;gap:16px}
+.mt{margin-top:16px}
+
+/* Stat cards: number, label, change. Equal things, equal sizes. */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+@media (max-width:1180px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.stats{grid-template-columns:1fr}}
+.stat{background:var(--panel);border-radius:var(--r-outer);padding:20px;display:grid;gap:4px;align-content:start}
+.stat .lbl{color:var(--muted);font-size:14px}
+.stat b{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat em{font-style:normal;color:var(--muted);font-size:14px}
+
+/* Tables */
+table{width:100%;border-collapse:collapse}
+th{text-align:start;font-weight:600;color:var(--muted);font-size:14px;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+tr.sel td{background:var(--band)}
+tbody tr[data-pick]{cursor:pointer;transition:background-color .12s}
+tbody tr[data-pick]:hover td{background:var(--sunk)}
+tfoot td{font-weight:600;border-top:1px solid var(--ink);border-bottom:0}
+.thbtn{background:none;border:0;padding:0;font-weight:600;color:var(--muted)}
+.thbtn:hover{color:var(--ink)}
+.tw{overflow-x:auto}
+.seg{display:inline-flex;background:var(--sunk);border-radius:var(--r-outer);padding:3px;gap:2px}
+.seg button{background:transparent;border:0;border-radius:var(--r-inner);padding:6px 12px;color:var(--muted);font-size:15px;transition:background-color .12s,color .12s}
+.seg button[aria-pressed='true']{background:var(--panel);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+
+/* Reference-range bar: the one drawn signature. Tick = expected pace. Lab-report style. */
+.range{position:relative;height:10px;background:var(--sunk);border-radius:3px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}
+.fill{position:absolute;inset:0 auto 0 0;height:100%;background:var(--accent);border-radius:3px;transform-origin:left;animation:grow .6s var(--ease) both}
+.fill.low{background:var(--bad)}
+.fill.grey{background:var(--faint)}
+.fill.band{background:var(--band);box-shadow:inset 0 0 0 1px var(--accent)}
+.tick{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);border-radius:1px}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media (prefers-reduced-motion: reduce){.fill{animation:none}}
+
+/* Bars with a label, a range, and a value */
+.bar{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) minmax(88px,auto);gap:12px;align-items:center;font-size:15px;padding:8px 0;border-bottom:1px solid var(--line)}
+.bar:last-of-type{border-bottom:0}
+.bar .num{text-align:end}
+
+/* Funnel */
+.funnel button{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;align-items:center;width:100%;background:transparent;border:0;padding:6px 8px;margin:0 -8px;text-align:start;border-radius:var(--r-inner);transition:background-color .12s}
+.funnel button:hover{background:var(--sunk)}
+.funnel .fb{height:32px;background:var(--accent);color:var(--on-accent);border-radius:var(--r-inner);display:flex;align-items:center;padding:0 10px;font-weight:600;font-variant-numeric:tabular-nums;min-width:40px}
+.funnel button[aria-pressed='true'] .fb{box-shadow:0 0 0 2px var(--panel),0 0 0 5px var(--mustard)}
+
+/* Chart */
+.chart{position:relative}
+.chart svg{width:100%;height:auto;display:block}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 10px;border-radius:var(--r-inner);font-size:14px;opacity:0;transform:translate(-50%,-115%);white-space:nowrap;transition:opacity .12s}
+.tip.on{opacity:1}
+.tip div+div{opacity:.85}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin-top:12px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-inline-end:6px;vertical-align:-2px}
+
+/* Attention list: text first, the dot is a marker, not the message */
+.alerts{display:grid;gap:4px}
+.al{display:grid;grid-template-columns:10px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.al:last-child{border-bottom:0}
+.al i{width:8px;height:8px;border-radius:99px;margin-top:7px;background:var(--mustard)}
+.al.bad i{background:var(--bad)}
+.al.ok i{background:var(--ok)}
+
+/* Gate cards */
+.gate{display:grid;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:980px){.gate{grid-template-columns:1fr}}
+.gate .big{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums}
+.status{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:14px}
+.status::before{content:'';width:8px;height:8px;border-radius:99px;background:currentColor}
+.status.pass{color:var(--ok)}
+.status.fail{color:var(--bad)}
+.gate-edge{border-top:3px solid var(--helix)}
+
+.slider{width:100%;accent-color:var(--accent)}
+.big{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2}
+.note{color:var(--muted);font-size:14px;margin-top:12px;max-width:64ch}
+footer{margin-top:32px;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;color:var(--muted);font-size:14px}
+
+/* Narrow screens: sidebar becomes a top row */
+@media (max-width:860px){
+  .shell{grid-template-columns:1fr}
+  .side{position:static;height:auto;border-inline-end:0;border-bottom:1px solid var(--line);padding:16px}
+  .brand{padding:0 0 12px}
+  .nav{flex-direction:row;overflow-x:auto;gap:4px}
+  .nav button{white-space:nowrap}
+  .side-foot{display:none}
+  main{padding:20px 16px 32px}
+}
+@media (max-width:600px){
+  .bar{grid-template-columns:1fr;gap:6px}
+  .bar .num{text-align:start}
+  table.stack-sm thead{display:none}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><b>Dr Lal PathLabs</b><span>UP and Bihar, 2027</span></div>
+    <nav class="nav" role="tablist" aria-label="Sections">
+      <button role="tab" data-v="over" aria-selected="true">Overview</button>
+      <button role="tab" data-v="hubs" aria-selected="false">Hubs and reps</button>
+      <button role="tab" data-v="pipe" aria-selected="false">Deals and channels</button>
+      <button role="tab" data-v="roll" aria-selected="false">Roll-out gate</button>
+      <button role="tab" data-v="ops" aria-selected="false">Operations and pricing</button>
+      <button role="tab" data-v="money" aria-selected="false">Budget, pay and headcount</button>
+    </nav>
+    <p class="side-foot">Sample actuals until the feed is live</p>
+  </aside>
+
+  <main>
+    <header class="top">
+      <div>
+        <h1>Sales dashboard, 2027</h1>
+        <p class="sub">Plan from the Group 1 deck. Actuals are sample figures until the live feed is connected.</p>
+      </div>
+      <div class="ctrl">
+        <label for="month" class="muted small">Month</label>
+        <select id="month"></select>
+        <button class="btn" id="export" type="button">Download CSV</button>
+      </div>
+    </header>
+
+    <!-- OVERVIEW -->
+    <section class="view on" id="v-over">
+      <div class="stats" id="kpis"></div>
+      <div class="grid mt">
+        <div class="panel c8">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+            <h2 style="margin:0">Sales, plan against actual</h2>
+            <div class="seg" role="group" aria-label="Chart view">
+              <button type="button" id="cv-m" aria-pressed="true">Monthly</button>
+              <button type="button" id="cv-c" aria-pressed="false">Cumulative</button>
+            </div>
+          </div>
+          <div class="chart" id="chart"><div class="tip" id="tip"></div></div>
+          <div class="legend"><span><i style="background:var(--band)"></i>Plan</span><span><i style="background:var(--accent)"></i>Actual</span><span>Click a month to select it</span></div>
+        </div>
+        <div class="panel c4">
+          <h2>Needs attention</h2>
+          <div class="alerts" id="alerts"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HUBS AND REPS -->
+    <section class="view" id="v-hubs">
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px">
+          <div>
+            <h2 style="margin-bottom:2px">Hubs against target</h2>
+            <p class="muted small">Year-1 target in ₹ cr. The tick marks expected pace for the month. Select a hub for detail.</p>
+          </div>
+          <div class="seg" role="group" aria-label="Filter hubs">
+            <button type="button" id="hf-all" aria-pressed="true">All hubs</button>
+            <button type="button" id="hf-below" aria-pressed="false">Behind expected</button>
+          </div>
+        </div>
+        <div class="tw"><table id="hubtbl"></table></div>
+        <div class="panel" id="hubdetail" style="margin-top:16px;background:var(--sunk)"></div>
+      </div>
+
+      <div class="panel mt">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px">
+          <div>
+            <h2 style="margin-bottom:2px">Doctor reps</h2>
+            <p class="muted small">42 seats across six hubs. Sort any column, or filter by hub.</p>
+          </div>
+          <div class="ctrl">
+            <label for="repHub" class="muted small">Hub</label>
+            <select id="repHub"></select>
+          </div>
+        </div>
+        <div class="tw"><table id="reptbl"></table></div>
+      </div>
+    </section>
+
+    <!-- DEALS AND CHANNELS -->
+    <section class="view" id="v-pipe">
+      <div class="grid">
+        <div class="panel c6">
+          <h2>Hospital and company deal funnel</h2>
+          <div class="funnel" id="funnel"></div>
+          <p class="note" id="fdetail"></p>
+        </div>
+        <div class="panel c6">
+          <h2>Hospital contracts against pace</h2>
+          <div id="hosp"></div>
+        </div>
+      </div>
+      <div class="panel mt">
+        <h2>Channels: how each one earns</h2>
+        <div class="tw"><table class="stack-sm">
+          <thead><tr><th>Channel</th><th>How it works</th><th class="num">Share of sales</th></tr></thead>
+          <tbody id="chan"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ROLL-OUT -->
+    <section class="view" id="v-roll">
+      <div class="panel">
+        <h2>End-of-June gate: 25 patients a day at each first hub</h2>
+        <p class="muted small" style="margin-bottom:16px">If a hub misses the floor, no new leases or hiring for the next three hubs until it passes. The deck expects about 40 a day, so 25 is the floor, not the goal.</p>
+        <div class="gate" id="gates"></div>
+      </div>
+      <div class="grid mt">
+        <div class="panel c6">
+          <h2>Centres live: milestones</h2>
+          <div id="centres"></div>
+          <p class="note">The deck sets milestones at 30, 70, 190 and 300 centres. It does not place each one on a month.</p>
+        </div>
+        <div class="panel c6">
+          <h2>Hub opening plan</h2>
+          <div class="tw"><table class="stack-sm">
+            <thead><tr><th>Hub</th><th>Opens</th><th>Phase</th><th class="num">Year-1 target</th></tr></thead>
+            <tbody id="opens"></tbody>
+          </table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- OPERATIONS -->
+    <section class="view" id="v-ops">
+      <div class="stats">
+        <div class="stat"><span class="lbl">Average report time</span><b>11.4 h</b><em>Target 12 h</em></div>
+        <div class="stat"><span class="lbl">Rider pick-ups on time</span><b>94%</b><em>2 to 3 pick-ups a day per centre</em></div>
+        <div class="stat"><span class="lbl">Longest rider trip to hub</span><b>2.1 h</b><em>Limit about 2.5 h</em></div>
+      </div>
+      <div class="grid mt">
+        <div class="panel c6">
+          <h2>Channel conflict: our rules</h2>
+          <div class="tw"><table class="stack-sm">
+            <thead><tr><th>Rule</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr><td>No centre opens near a partner in its area</td><td><span class="ok">0 breaches</span></td></tr>
+              <tr><td>One price list in every channel</td><td><span class="watch">98% of bills on list price</span></td></tr>
+              <tr><td>Hospital manager and doctor rep both get credit</td><td><span class="ok">Set up</span></td></tr>
+              <tr><td>Partner council meets each quarter</td><td><span class="watch">Next meeting due</span></td></tr>
+            </tbody>
+          </table></div>
+        </div>
+        <div class="panel c6">
+          <h2>CRM logging</h2>
+          <div class="bar"><span>Doctor visits logged</span><div class="range"><div class="fill" style="width:91%"></div></div><span class="num">91%</span></div>
+          <div class="bar"><span>Hospital deals tracked</span><div class="range"><div class="fill" style="width:100%"></div></div><span class="num">100%</span></div>
+          <div class="bar"><span>Partner numbers entered</span><div class="range"><div class="fill" style="width:86%"></div></div><span class="num">86%</span></div>
+          <div class="bar"><span>Centre daily patients synced</span><div class="range"><div class="fill" style="width:94%"></div></div><span class="num">94%</span></div>
+          <p class="note">Patient health data never enters the sales CRM.</p>
+        </div>
+      </div>
+      <div class="panel mt">
+        <h2>Pricing: one list everywhere</h2>
+        <p class="muted small" style="margin-bottom:12px">Dr Lal has not raised prices in two years. Comparison against a local lab list, in ₹.</p>
+        <div class="tw"><table class="stack-sm">
+          <thead><tr><th>Test</th><th class="num">Govt hospital</th><th class="num">Local lab</th><th class="num">Dr Lal</th></tr></thead>
+          <tbody>
+            <tr><td>Blood count (CBC)</td><td class="num">100</td><td class="num">350</td><td class="num">210</td></tr>
+            <tr><td>Thyroid profile</td><td class="num">450</td><td class="num">400</td><td class="num">250</td></tr>
+            <tr><td>Kidney test (KFT)</td><td class="num">225</td><td class="num">800</td><td class="num">630</td></tr>
+            <tr><td>Cholesterol (lipid)</td><td class="num">200</td><td class="num">500</td><td class="num">990</td></tr>
+          </tbody>
+        </table></div>
+        <p class="note">Cholesterol at ₹990 is out of line with the other rows. Check it against the deck before presenting.</p>
+      </div>
+    </section>
+
+    <!-- MONEY -->
+    <section class="view" id="v-money">
+      <div class="grid">
+        <div class="panel c6">
+          <h2>₹15 cr Year-1 budget by use</h2>
+          <div id="budget"></div>
+          <p class="note" id="budnote"></p>
+        </div>
+        <div class="panel c6">
+          <h2>Budget as a share of sales</h2>
+          <div id="budpct"></div>
+          <p class="note">The deck plans 37% of Year-1 sales, falling to 13% by December.</p>
+        </div>
+      </div>
+      <div class="grid mt">
+        <div class="panel c6">
+          <h2>Incentive calculator</h2>
+          <p class="muted small">Below 80% of target there is no incentive. From 80% to 100%, the payout grows with results.</p>
+          <div style="margin:16px 0"><label for="pct">Share of target achieved <b class="num" id="pctv">100%</b></label><input class="slider" type="range" id="pct" min="0" max="120" value="100"></div>
+          <div class="tw"><table class="stack-sm">
+            <thead><tr><th>Role</th><th class="num">Fixed a month</th><th class="num">Incentive (max)</th><th class="num">Payout now</th></tr></thead>
+            <tbody id="payout"></tbody>
+          </table></div>
+        </div>
+        <div class="panel c6">
+          <h2>Headcount</h2>
+          <div class="tw"><table id="head" class="stack-sm"></table></div>
+          <p class="note">In-post counts are sample figures. Seats are from the deck.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>Technology enablement: AI, CRM, analytics</span>
+      <span id="recon"></span>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function(){
+  // ---------- data (deck figures unless marked sample) ----------
+  var M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var MFULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  // Plan, ₹ cr a month (deck slide 12). Sales start in March, when the first hubs open.
+  var PLAN = [0,0,0.7,1.0,1.4,2.0,3.3,4.2,5.4,6.6,7.8,9.0];
+  // Actual, ₹ cr a month (SAMPLE). Null = not yet.
+  var ACT  = [0,0,0.6,1.1,1.3,2.2,3.0,4.0,5.5,null,null,null];
+  var PLAN_TOTAL = PLAN.reduce(function(s,v){return s+v;},0); // 41.4, rounded to ₹41 cr in the deck
+  var HUBS = [
+    {k:'Ayodhya',t:10,open:2,phase:'First 3',act:5.0},
+    {k:'Bareilly',t:9,open:2,phase:'First 3',act:4.6},
+    {k:'Gaya',t:8,open:2,phase:'First 3',act:3.4},
+    {k:'Moradabad',t:4,open:6,phase:'Next 3',act:1.1},
+    {k:'Azamgarh',t:4,open:6,phase:'Next 3',act:1.3},
+    {k:'Darbhanga',t:4,open:6,phase:'Next 3',act:1.0}
+  ];
+  var COMPANY = {k:'Company deals (zone)',t:3,open:2,act:1.3};
+  var HUB_TARGET_SUM = HUBS.reduce(function(s,h){return s+h.t;},0) + COMPANY.t; // 42
+  var FUNNEL = [
+    {k:'Leads',v:220,n:'Enquiries from doctors and hospitals'},
+    {k:'Talking',v:140,n:'Met a decision-maker'},
+    {k:'Offer sent',v:90,n:'Price and terms proposed'},
+    {k:'Signed',v:60,n:'Contract signed'}
+  ];
+  var HOSP_PLAN = 60;
+  var HOSP_ACT_SEP = 24; // sample, signed by September
+  var CHANNELS = [
+    {k:'Hub lab',d:'Blood tests and scans. Riders bring samples to the hub 2–3 times a day.',s:78},
+    {k:'Partner collection centres',d:'Partner keeps a share of every test fee. Dr Lal supplies brand, software and training.',s:9},
+    {k:'Doctor pick-up',d:'Clinic sample pick-up. Doctors get fast reports and a doctor portal.',s:6},
+    {k:'Hospital contracts',d:'Lower volume price for hospital patients, with quick reports.',s:4},
+    {k:'Company contracts',d:'Lower price per test for all staff, with yearly health-check camps.',s:3}
+  ];
+  var GATE = [{hub:'Bareilly',pd:27},{hub:'Ayodhya',pd:31},{hub:'Gaya',pd:22}]; // sample
+  var CENTRE_MILESTONES = [{k:'Milestone 1',v:30},{k:'Milestone 2',v:70},{k:'Milestone 3',v:190},{k:'December target',v:300}];
+  var CENTRES_EX = 168; // sample live count
+  var BUDGET = [
+    {k:'Marketing + doctor events',v:6.6,p:44},
+    {k:'Salaries + incentives',v:5.4,p:36},
+    {k:'Sample transport + travel',v:1.8,p:12},
+    {k:'Tech, hiring, training',v:1.2,p:8}
+  ];
+  var BUDGET_SHARE_PLAN = {y1:37, dec:13};
+  var BUDGET_SPEND_RATE = 0.39; // sample: spend as a share of sales to date
+  var ROLES = [
+    {k:'Doctor reps',n:42,inpost:38,fixed:26000,inc:9000,tot:35000},
+    {k:'Partner managers',n:10,inpost:7,fixed:35000,inc:19000,tot:54000},
+    {k:'Hospital managers',n:10,inpost:8,fixed:50000,inc:33000,tot:83000},
+    {k:'Hub managers',n:6,inpost:6,fixed:null,inc:null,tot:null}
+  ];
+  // 42 rep seats across 6 hubs (7 each). Sample visits, referral denominators, quota share.
+  var VIS = [10,9,7,8,9,10,6,8,9,7,10,8,9,7];
+  var REF = [3,4,8,3,5,4,6,4,3,7,4,5,3,6];
+  var QPCT = [105,94,100,88,112,79,96,103,91,85,108,98,77,101];
+  var REPS = [];
+  for (var i=0;i<42;i++){
+    var hub = HUBS[Math.floor(i/7)].k;
+    var vacant = [13,27,33,40].indexOf(i) >= 0; // 4 vacancies: 38 in post
+    REPS.push({
+      id:'Rep '+String(i+1).padStart(2,'0'), hub:hub,
+      visits: vacant?null:VIS[i%14], ref: vacant?null:REF[i%14], q: vacant?null:QPCT[i%14], vacant:vacant
+    });
+  }
+
+  // ---------- state ----------
+  var state = { s: 8, cv:'m', tab:'over', hubFilter:'all', hubSel:'Ayodhya', repHub:'all', repSort:'id', repDir:1, fSel:'Signed', pct:100 };
+
+  // ---------- helpers ----------
+  var fmt = function(n,d){ return (n==null||isNaN(n)) ? '–' : Number(n).toLocaleString('en-IN',{maximumFractionDigits:d==null?1:d,minimumFractionDigits:0}); };
+  var h = function(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); };
+  var cumPlan = function(s){ return PLAN.slice(0,s+1).reduce(function(a,v){return a+v;},0); };
+  var cumAct = function(s){ var t=0; for(var i=0;i<=s;i++){ if(ACT[i]!=null) t+=ACT[i]; } return t; };
+  // Hub plan share: weight by the deck monthly plan from its opening month onwards
+  var hubWeightTotal = function(open){ return PLAN.reduce(function(a,v,i){ return a + (i>=open?v:0); },0); };
+  var expectedHub = function(open, t, s){
+    var tot = hubWeightTotal(open), part = 0;
+    for (var i=0;i<=s;i++){ if(i>=open) part += PLAN[i]; }
+    return tot ? t*part/tot : 0;
+  };
+  var actualHub = function(hb, s){
+    // SAMPLE: scale the sample year-to-date actual by the share of the sales year reached
+    var ytdEx = cumAct(8);
+    return ytdEx ? hb.act * cumAct(s)/ytdEx : 0;
+  };
+  var monthLabel = function(s){ return MFULL[s]; };
+  var status = function(q){ return q==null?['','Vacant','hold']: q>=100?['ok','On track','pass']: q>=80?['watch','Watch','watch']:['bad','Behind','fail']; };
+
+  // ---------- controls ----------
+  var monthSel = document.getElementById('month');
+  M.forEach(function(m,i){
+    var o=document.createElement('option'); o.value=i; o.textContent=MFULL[i]+(ACT[i]==null?' (no actual yet)':''); monthSel.appendChild(o);
+  });
+  monthSel.value = state.s;
+  monthSel.addEventListener('change', function(){ state.s = +this.value; renderAll(); });
+
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.nav [role=tab]'));
+  tabs.forEach(function(t){
+    t.addEventListener('click', function(){
+      state.tab = t.getAttribute('data-v');
+      tabs.forEach(function(o){ o.setAttribute('aria-selected', String(o===t)); });
+      document.querySelectorAll('.view').forEach(function(v){ v.classList.toggle('on', v.id==='v-'+state.tab); });
+      renderAll();
+    });
+  });
+
+  function segs(){
+    document.getElementById('cv-m').setAttribute('aria-pressed', String(state.cv==='m'));
+    document.getElementById('cv-c').setAttribute('aria-pressed', String(state.cv==='c'));
+    document.getElementById('hf-all').setAttribute('aria-pressed', String(state.hubFilter==='all'));
+    document.getElementById('hf-below').setAttribute('aria-pressed', String(state.hubFilter==='below'));
+  }
+  document.getElementById('cv-m').addEventListener('click', function(){ state.cv='m'; renderAll(); });
+  document.getElementById('cv-c').addEventListener('click', function(){ state.cv='c'; renderAll(); });
+  document.getElementById('hf-all').addEventListener('click', function(){ state.hubFilter='all'; renderAll(); });
+  document.getElementById('hf-below').addEventListener('click', function(){ state.hubFilter='below'; renderAll(); });
+
+  var repHubSel = document.getElementById('repHub');
+  var opt=document.createElement('option'); opt.value='all'; opt.textContent='All hubs'; repHubSel.appendChild(opt);
+  HUBS.forEach(function(x){ var o=document.createElement('option'); o.value=x.k; o.textContent=x.k; repHubSel.appendChild(o); });
+  repHubSel.addEventListener('change', function(){ state.repHub=this.value; renderAll(); });
+
+  document.getElementById('pct').addEventListener('input', function(){ state.pct=+this.value; renderPayout(); });
+
+  document.getElementById('export').addEventListener('click', function(){
+    var rows = [['Hub','Year-1 target (cr)','Expected to date (cr)','Actual to date (cr, sample)','Share of expected']];
+    HUBS.forEach(function(x){
+      var e = expectedHub(x.open,x.t,state.s), a = actualHub(x,state.s);
+      rows.push([x.k,x.t,fmt(e,2),fmt(a,2),e? Math.round(a/e*100)+'%':'']);
+    });
+    rows.push([]);
+    rows.push(['Rep','Hub','Visits a day (target 9)','Visits leading to referral (1 in N, target 4)','Share of quota % (sample)','Status']);
+    REPS.forEach(function(r){ var st=status(r.q); rows.push([r.id,r.hub,r.visits==null?'':r.visits,r.ref==null?'':'1 in '+r.ref,r.q==null?'':r.q,st[1]]); });
+    var csv = rows.map(function(r){ return r.map(function(c){ return '"'+String(c).replace(/"/g,'""')+'"'; }).join(','); }).join('\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+    a.download = 'dr-lal-sales-'+M[state.s].toLowerCase()+'.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+
+  // ---------- overview ----------
+  function renderKpis(){
+    var s = state.s, box = document.getElementById('kpis');
+    var monthAct = ACT[s], planM = PLAN[s];
+    var ytd = cumAct(s), planYtd = cumPlan(s);
+    var pace = (monthAct!=null) ? monthAct*12 : null;
+    var k = [
+      {v: monthAct!=null ? '₹'+fmt(monthAct)+' cr' : 'No actual yet', l:'Sales in '+monthLabel(s), e:'Plan ₹'+fmt(planM)+' cr this month'},
+      {v:'₹'+fmt(ytd)+' cr', l:'Year-1 sales to date', e:'Plan to date ₹'+fmt(planYtd)+' cr'},
+      {v: pace!=null ? '₹'+fmt(pace)+' cr' : '–', l:'Run-rate for the year', e:'Plan for the year ₹41 cr'},
+      {v: CENTRES_EX+' of 300', l:'Centres live', e:'Next milestone 190'},
+      {v: HOSP_ACT_SEP+' of '+HOSP_PLAN, l:'Hospitals on contract', e:'Sample count to September'},
+      {v: '2,000', l:'Doctors referring, plan', e:'Actuals not yet connected'},
+      {v: REPS.filter(function(r){return !r.vacant;}).length+' of 42', l:'Doctor reps in post', e:'4 seats vacant'},
+      {v: '11.4 h', l:'Average report time', e:'Target 12 h'}
+    ];
+    box.innerHTML = k.map(function(x){ return '<div class="stat"><span class="lbl">'+x.l+'</span><b>'+x.v+'</b><em>'+x.e+'</em></div>'; }).join('');
+  }
+
+  var chartBox = document.getElementById('chart');
+  var tip = document.getElementById('tip');
+  function renderChart(){
+    var W=760,H=320,pad={l:50,r:14,t:18,b:34}, iw=W-pad.l-pad.r, ih=H-pad.t-pad.b;
+    var cum = state.cv==='c';
+    var plan = PLAN.map(function(v,i){ return cum ? cumPlan(i) : v; });
+    var act  = ACT.map(function(v,i){ if(v==null) return null; return cum ? cumAct(i) : v; });
+    var mx = Math.max.apply(null, plan.concat(act.filter(function(v){return v!=null;}))) * 1.12 || 1;
+    var X = function(i){ return pad.l + (i+0.5)*(iw/12); };
+    var Y = function(v){ return pad.t + ih - (v/mx)*ih; };
+    var s = '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Sales, plan and actual">';
+    for(var g=0; g<=4; g++){
+      var gv=mx*g/4, gy=Y(gv);
+      s += '<line x1="'+pad.l+'" x2="'+(W-pad.r)+'" y1="'+gy+'" y2="'+gy+'" stroke="var(--line)"/>';
+      s += '<text x="'+(pad.l-8)+'" y="'+(gy+4)+'" text-anchor="end" font-size="12" fill="var(--muted)">'+fmt(gv,1)+'</text>';
+    }
+    M.forEach(function(m,i){
+      var sel = i===state.s;
+      s += '<rect x="'+(pad.l+i*iw/12)+'" y="'+pad.t+'" width="'+(iw/12)+'" height="'+ih+'" fill="'+(sel?'var(--band)':'transparent')+'" opacity=".4" data-m="'+i+'" style="cursor:pointer"/>';
+      s += '<text x="'+X(i)+'" y="'+(H-10)+'" text-anchor="middle" font-size="12" fill="'+(sel?'var(--ink)':'var(--muted)')+'">'+m+'</text>';
+    });
+    if(cum){
+      s += '<polyline points="'+plan.map(function(v,i){return X(i)+','+Y(v);}).join(' ')+'" fill="none" stroke="var(--faint)" stroke-width="2" stroke-dasharray="4 4"/>';
+      var ap = act.map(function(v,i){ return v==null?null:X(i)+','+Y(v); }).filter(Boolean);
+      if(ap.length) s += '<polyline points="'+ap.join(' ')+'" fill="none" stroke="var(--accent)" stroke-width="3"/>';
+    } else {
+      var bw = Math.min(26, iw/12*0.5);
+      plan.forEach(function(v,i){ if(v>0) s += '<rect x="'+(X(i)-bw/2)+'" y="'+Y(v)+'" width="'+bw+'" height="'+(pad.t+ih-Y(v))+'" fill="var(--band)" rx="2"/>'; });
+      act.forEach(function(v,i){ if(v!=null && v>0) s += '<rect x="'+(X(i)-bw/4)+'" y="'+Y(v)+'" width="'+(bw/2)+'" height="'+(pad.t+ih-Y(v))+'" fill="var(--accent)" rx="2"/>'; });
+    }
+    s += '</svg>';
+    chartBox.innerHTML = s; chartBox.appendChild(tip);
+    var svg = chartBox.querySelector('svg');
+    svg.addEventListener('click', function(ev){
+      var t = ev.target.getAttribute && ev.target.getAttribute('data-m');
+      if(t!=null){ state.s = +t; monthSel.value = state.s; renderAll(); }
+    });
+    svg.addEventListener('mousemove', function(ev){
+      var r = svg.getBoundingClientRect(), px=(ev.clientX-r.left)/r.width*W;
+      var i = Math.floor((px-pad.l)/(iw/12));
+      if(i<0||i>11){ tip.classList.remove('on'); return; }
+      tip.innerHTML = '<div>'+MFULL[i]+(cum?' (cumulative)':'')+'</div><div>Plan ₹'+fmt(plan[i])+' cr</div><div>'+(act[i]==null?'Actual: not yet':'Actual ₹'+fmt(act[i])+' cr (sample)')+'</div>';
+      tip.style.left = (X(i)/W*r.width)+'px';
+      tip.style.top = (Y(Math.max(plan[i], act[i]||0))/H*r.height)+'px';
+      tip.classList.add('on');
+    });
+    svg.addEventListener('mouseleave', function(){ tip.classList.remove('on'); });
+  }
+
+  function alertsList(){
+    var s = state.s, out = [];
+    HUBS.forEach(function(x){
+      var e = expectedHub(x.open,x.t,s), a = actualHub(x,s);
+      if(e>0 && a<e) out.push({bad:true, t: x.k+' is ₹'+fmt(e-a,1)+' cr behind expected for '+monthLabel(s)+'.'});
+    });
+    GATE.forEach(function(g){ if(g.pd<25) out.push({bad:true, t: g.hub+' is at '+g.pd+' a day, below the 25 gate. Hold expansion.'}); });
+    var behind = REPS.filter(function(r){ return r.q!=null && r.q<80; });
+    if(behind.length) out.push({bad:true, t: behind.length+' rep(s) below 80% of quota.'});
+    var lowRef = REPS.filter(function(r){ return r.ref!=null && r.ref>4; });
+    if(lowRef.length) out.push({bad:false, t: lowRef.length+' rep(s) convert less than 1 in 4 visits to referrals.'});
+    var vac = REPS.filter(function(r){return r.vacant;}).length;
+    if(vac) out.push({bad:false, t: vac+' doctor rep seats vacant (42 planned).'});
+    var share = cumAct(s) ? BUDGET_SPEND_RATE*100 : 0;
+    if(share>BUDGET_SHARE_PLAN.y1) out.push({bad:true, t:'Budget spend is '+Math.round(share)+'% of sales, above the 37% plan.'});
+    if(cumAct(s)>=cumPlan(s)) out.push({bad:false, t:'Sales to date are on or above plan.'});
+    if(!out.length) out.push({bad:false, t:'Nothing needs attention this month.'});
+    return out;
+  }
+  function renderAlerts(){
+    document.getElementById('alerts').innerHTML = alertsList().map(function(a){ return '<div class="al'+(a.bad?' bad':'')+'"><i></i><span>'+h(a.t)+'</span></div>'; }).join('');
+  }
+
+  // ---------- hubs and reps ----------
+  function renderHubs(){
+    var s = state.s, rows = HUBS.map(function(x){
+      var e = expectedHub(x.open,x.t,s), a = actualHub(x,s);
+      return {x:x, e:e, a:a, q: e? a/e*100 : null};
+    });
+    var shown = rows.filter(function(r){ return state.hubFilter==='all' || (r.q!=null && r.q<100); });
+    var tbl = '<thead><tr><th>Hub</th><th>Opens</th><th class="num">Year-1 target ₹ cr</th><th class="num">Expected to date</th><th class="num">Actual to date</th><th style="min-width:200px">Against expected</th><th class="num">Share of expected</th></tr></thead><tbody>';
+    shown.forEach(function(r){
+      var pct = r.q==null? 0 : Math.min(r.q,130);
+      var st = r.q==null?'':(r.q>=100?'ok':r.q>=90?'watch':'bad');
+      tbl += '<tr data-pick="'+h(r.x.k)+'" class="'+(state.hubSel===r.x.k?'sel':'')+'" tabindex="0"><td><b>'+h(r.x.k)+'</b> <span class="muted small">'+r.x.phase+'</span></td><td>'+M[r.x.open]+'</td><td class="num">'+fmt(r.x.t)+'</td><td class="num">'+fmt(r.e,2)+'</td><td class="num">'+fmt(r.a,2)+'</td><td><div class="range" style="height:10px"><div class="fill '+(r.q!=null&&r.q<90?'low':'')+'" style="width:'+(pct/130*100)+'%"></div><div class="tick" style="left:'+(100/130*100)+'%"></div></div></td><td class="num '+st+'">'+(r.q==null?'–':Math.round(r.q)+'%')+'</td></tr>';
+    });
+    tbl += '</tbody>';
+    var ec = expectedHub(COMPANY.open, COMPANY.t, s), ac = actualHub(COMPANY,s);
+    document.getElementById('hubtbl').innerHTML = tbl + '<tfoot><tr><td>Company deals (zone)</td><td>'+M[COMPANY.open]+'</td><td class="num">'+fmt(COMPANY.t)+'</td><td class="num">'+fmt(ec,2)+'</td><td class="num">'+fmt(ac,2)+'</td><td></td><td class="num">'+(ec?Math.round(ac/ec*100)+'%':'–')+'</td></tr></tfoot>';
+    document.querySelectorAll('#hubtbl [data-pick]').forEach(function(tr){
+      var pick=function(){ state.hubSel=tr.getAttribute('data-pick'); renderHubs(); renderHubDetail(); };
+      tr.addEventListener('click', pick);
+      tr.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); pick(); } });
+    });
+    renderHubDetail();
+  }
+  function renderHubDetail(){
+    var hb = HUBS.filter(function(x){ return x.k===state.hubSel; })[0];
+    var box = document.getElementById('hubdetail');
+    if(!hb){ box.innerHTML=''; return; }
+    var s=state.s, e=expectedHub(hb.open,hb.t,s), a=actualHub(hb,s);
+    var reps = REPS.filter(function(r){ return r.hub===hb.k; });
+    var inPost = reps.filter(function(r){return !r.vacant;}).length;
+    var avgV = reps.filter(function(r){return r.visits!=null;}).reduce(function(a,r){return a+r.visits;},0)/inPost;
+    var rel = e ? (a-e) : 0;
+    box.innerHTML = '<h3>'+h(hb.k)+' hub</h3><p>'+(hb.open===2?'Opened in March':'Opens in July')+'. Year-1 target ₹'+fmt(hb.t)+' cr. To '+monthLabel(s)+': expected ₹'+fmt(e,2)+' cr, actual ₹'+fmt(a,2)+' cr (sample), '+(rel>=0?'₹'+fmt(rel,2)+' cr ahead.':'₹'+fmt(-rel,2)+' cr behind.')+'</p><p class="muted small" style="margin-top:6px">'+inPost+' reps in post of 7. Average visits a day: '+fmt(avgV,1)+' (target 9).</p>';
+  }
+
+  function renderReps(){
+    var list = REPS.filter(function(r){ return state.repHub==='all' || r.hub===state.repHub; });
+    var key = state.repSort;
+    list = list.slice().sort(function(a,b){
+      var x=a[key], y=b[key];
+      if(x==null) return 1; if(y==null) return -1;
+      return (typeof x==='number'? x-y : String(x).localeCompare(String(y)))*state.repDir;
+    });
+    var head = [['id','Rep'],['hub','Hub'],['visits','Visits a day (target 9)'],['ref','Referral ratio (target 1 in 4)'],['q','Share of quota (sample)'],['st','Status']];
+    var th = head.map(function(c){
+      var arrow = state.repSort===c[0] ? (state.repDir===1?' ▲':' ▼') : '';
+      return c[0]==='st'? '<th>'+c[1]+'</th>' : '<th><button class="thbtn" data-sort="'+c[0]+'">'+c[1]+arrow+'</button></th>';
+    }).join('');
+    var body = list.map(function(r){
+      var st = status(r.q);
+      var refTxt = r.ref==null?'–':'1 in '+r.ref;
+      return '<tr><td>'+r.id+'</td><td>'+r.hub+'</td><td class="num">'+(r.visits==null?'–':r.visits)+'</td><td class="num">'+refTxt+'</td><td class="num">'+(r.q==null?'–':r.q+'%')+'</td><td><span class="'+st[0]+'">'+st[1]+'</span></td></tr>';
+    }).join('');
+    document.getElementById('reptbl').innerHTML = '<thead><tr>'+th+'</tr></thead><tbody>'+body+'</tbody>';
+    document.querySelectorAll('#reptbl [data-sort]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var k=b.getAttribute('data-sort');
+        if(state.repSort===k) state.repDir=-state.repDir; else { state.repSort=k; state.repDir=1; }
+        renderReps();
+      });
+    });
+  }
+
+  // ---------- pipeline ----------
+  function renderPipe(){
+    var box = document.getElementById('funnel');
+    box.innerHTML = FUNNEL.map(function(f){
+      return '<button type="button" data-f="'+f.k+'" aria-pressed="'+(state.fSel===f.k)+'"><span>'+f.k+'</span><span class="fb" style="width:'+(f.v/220*100)+'%">'+f.v+'</span></button>';
+    }).join('');
+    box.querySelectorAll('[data-f]').forEach(function(b){ b.addEventListener('click', function(){ state.fSel=b.getAttribute('data-f'); renderPipe(); }); });
+    var idx = FUNNEL.map(function(f){return f.k;}).indexOf(state.fSel), f=FUNNEL[idx];
+    document.getElementById('fdetail').textContent = idx===0 ? f.v+' leads. '+f.n+'.' : f.k+': '+f.v+' of '+FUNNEL[idx-1].v+' from '+FUNNEL[idx-1].k.toLowerCase()+' ('+Math.round(f.v/FUNNEL[idx-1].v*100)+'%). '+f.n+'. Sample counts.';
+    var exp = Math.round(HOSP_PLAN*cumPlan(state.s)/PLAN_TOTAL);
+    document.getElementById('hosp').innerHTML =
+      '<div class="bar" style="grid-template-columns:1fr;gap:8px"><div style="display:flex;justify-content:space-between"><span>Hospitals signed</span><span class="num">'+HOSP_ACT_SEP+' of '+HOSP_PLAN+'</span></div><div class="range" style="height:12px"><div class="fill" style="width:'+(HOSP_ACT_SEP/HOSP_PLAN*100)+'%"></div><div class="tick" style="left:'+(exp/HOSP_PLAN*100)+'%"></div></div></div>'+
+      '<p class="note">The tick is the expected pace for '+monthLabel(state.s)+': '+exp+' hospitals. Actual signed is a sample figure.</p>';
+    document.getElementById('chan').innerHTML = CHANNELS.map(function(c){ return '<tr><td><b>'+c.k+'</b></td><td>'+c.d+'</td><td class="num">'+c.s+'%</td></tr>'; }).join('');
+  }
+
+  // ---------- roll-out ----------
+  function renderRoll(){
+    document.getElementById('gates').innerHTML = GATE.map(function(g){
+      var pass = g.pd>=25;
+      return '<div class="panel'+(pass?'':' gate-edge')+'" style="background:var(--sunk)"><h3>'+g.hub+'</h3><div class="big" style="margin:6px 0 4px">'+g.pd+' a day</div><p class="muted small" style="margin-bottom:12px">Floor 25 · plan about 40 · sample</p><span class="status '+(pass?'pass':'fail')+'">'+(pass?'Passes the floor':'Below the floor: hold')+'</span><p class="note">'+(pass?'No action needed.':'Find the cause: too few doctors, too few centres, or slow reports.')+'</p></div>';
+    }).join('');
+    document.getElementById('centres').innerHTML = CENTRE_MILESTONES.map(function(m){
+      return '<div class="bar"><span>'+m.k+'</span><div class="range"><div class="fill grey" style="width:'+(m.v/300*100)+'%"></div></div><span class="num">'+m.v+'</span></div>';
+    }).join('') + '<div class="bar"><span><b>Live now (sample)</b></span><div class="range"><div class="fill" style="width:'+(CENTRES_EX/300*100)+'%"></div><div class="tick" style="left:'+(CENTRES_EX/300*100)+'%"></div></div><span class="num"><b>'+CENTRES_EX+'</b></span></div>';
+    document.getElementById('opens').innerHTML = HUBS.map(function(x){ return '<tr><td>'+x.k+'</td><td>'+MFULL[x.open]+'</td><td>'+x.phase+'</td><td class="num">₹'+fmt(x.t)+' cr</td></tr>'; }).join('') +
+      '<tr><td>Company deals (zone)</td><td>'+MFULL[COMPANY.open]+'</td><td>Zone level</td><td class="num">₹'+fmt(COMPANY.t)+' cr</td></tr>';
+  }
+
+  // ---------- money ----------
+  function renderMoney(){
+    var spent = cumAct(state.s)*BUDGET_SPEND_RATE;
+    document.getElementById('budget').innerHTML = BUDGET.map(function(b){
+      return '<div class="bar"><span>'+b.k+'</span><div class="range"><div class="fill" style="width:'+(b.v/6.6*100)+'%"></div></div><span class="num">₹'+fmt(b.v)+' cr · '+b.p+'%</span></div>';
+    }).join('') + '<div class="bar"><span><b>Total</b></span><div class="range"><div class="fill grey" style="width:100%"></div></div><span class="num"><b>₹15 cr</b></span></div>';
+    document.getElementById('budnote').textContent = 'Spend to '+monthLabel(state.s)+' (sample): about ₹'+fmt(spent,1)+' cr, '+Math.round(BUDGET_SPEND_RATE*100)+'% of sales to date.';
+    var rows = [['Year 1',37],['March',44],['June',24],['December',13]];
+    document.getElementById('budpct').innerHTML = rows.map(function(r){ return '<div class="bar"><span>'+r[0]+'</span><div class="range"><div class="fill" style="width:'+(r[1]/50*100)+'%"></div></div><span class="num">'+r[1]+'%</span></div>'; }).join('');
+    document.getElementById('head').innerHTML = '<thead><tr><th>Role</th><th class="num">Seats</th><th class="num">In post (sample)</th><th class="num">Vacant</th></tr></thead><tbody>' +
+      ROLES.map(function(r){ return '<tr><td>'+r.k+'</td><td class="num">'+r.n+'</td><td class="num">'+r.inpost+'</td><td class="num">'+(r.n-r.inpost)+'</td></tr>'; }).join('') + '</tbody>';
+    renderPayout();
+  }
+  function payout(pct, max){
+    if(max==null) return null;
+    if(pct<80) return 0;
+    return Math.round(max*Math.min(1,(pct-80)/20));
+  }
+  function renderPayout(){
+    document.getElementById('pctv').textContent = state.pct+'%';
+    document.getElementById('pct').value = state.pct;
+    var rows = ROLES.filter(function(r){ return r.inc!=null; }).map(function(r){
+      var p = payout(state.pct, r.inc);
+      return '<tr><td>'+r.k+'</td><td class="num">₹'+fmt(r.fixed)+'</td><td class="num">up to ₹'+fmt(r.inc)+'</td><td class="num"><b>₹'+fmt(p)+'</b></td></tr>';
+    }).join('');
+    document.getElementById('payout').innerHTML = rows;
+  }
+
+  // ---------- render ----------
+  function renderAll(){
+    segs();
+    monthSel.value = state.s;
+    renderKpis(); renderChart(); renderAlerts();
+    renderHubs(); renderReps(); renderPipe(); renderRoll(); renderMoney();
+    document.getElementById('recon').textContent = 'Hub targets ₹'+HUB_TARGET_SUM+' cr = ₹41 cr forecast plus ₹1 cr stretch. Slide 18 bars show Year-1 ₹ cr, not a month.';
+  }
+  renderAll();
+})();
+</script>
+</body>
+</html>
