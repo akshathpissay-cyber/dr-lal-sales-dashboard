@@ -15,8 +15,9 @@
   --r-outer:12px; --r-inner:6px;
   --ease:cubic-bezier(.22,1,.36,1);
 }
+/* Dark: follows the system until the toggle sets data-theme explicitly */
 @media (prefers-color-scheme: dark){
-  :root:not([data-theme='light']){
+  :root:not([data-theme]){
     --bg:#14161a; --panel:#1c1f24; --sunk:#171a1f;
     --ink:#eceef2; --muted:#a3aab4; --faint:#7f8691; --line:#2a2e35;
     --accent:#7fa6e0; --on-accent:#13151a; --band:#2c3b57;
@@ -24,6 +25,15 @@
     --helix:#e0584d;
   }
 }
+:root[data-theme='dark']{
+  --bg:#14161a; --panel:#1c1f24; --sunk:#171a1f;
+  --ink:#eceef2; --muted:#a3aab4; --faint:#7f8691; --line:#2a2e35;
+  --accent:#7fa6e0; --on-accent:#13151a; --band:#2c3b57;
+  --ok:#7bd1a4; --bad:#f08a80; --watch:#f6c64a;
+  --helix:#e0584d;
+}
+:root[data-theme='light']{ color-scheme:light }
+:root[data-theme='dark']{ color-scheme:dark }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;font-weight:400}
 body{min-height:100svh}
@@ -193,6 +203,7 @@ footer{margin-top:32px;padding-top:16px;border-top:1px solid var(--line);display
         <label for="month" class="muted small">Month</label>
         <select id="month"></select>
         <button class="btn" id="export" type="button">Download CSV</button>
+        <button class="btn" id="theme" type="button">Dark mode</button>
       </div>
     </header>
 
@@ -467,6 +478,27 @@ footer{margin-top:32px;padding-top:16px;border-top:1px solid var(--line);display
   };
   var monthLabel = function(s){ return MFULL[s]; };
   var status = function(q){ return q==null?['','Vacant','hold']: q>=100?['ok','On track','pass']: q>=80?['watch','Watch','watch']:['bad','Behind','fail']; };
+
+  // ---------- theme toggle ----------
+  var root = document.documentElement, themeBtn = document.getElementById('theme');
+  var systemDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function currentTheme(){
+    var t = root.getAttribute('data-theme');
+    if(t) return t;
+    return systemDark && systemDark.matches ? 'dark' : 'light';
+  }
+  function applyTheme(t){
+    root.setAttribute('data-theme', t);
+    themeBtn.textContent = t==='dark' ? 'Light mode' : 'Dark mode';
+    themeBtn.setAttribute('aria-pressed', String(t==='dark'));
+  }
+  try { var saved = localStorage.getItem('drlal-theme'); if(saved==='light'||saved==='dark') root.setAttribute('data-theme', saved); } catch(e){}
+  applyTheme(currentTheme());
+  themeBtn.addEventListener('click', function(){
+    var next = currentTheme()==='dark' ? 'light' : 'dark';
+    applyTheme(next);
+    try { localStorage.setItem('drlal-theme', next); } catch(e){}
+  });
 
   // ---------- controls ----------
   var monthSel = document.getElementById('month');
